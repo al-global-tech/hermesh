@@ -1030,4 +1030,56 @@ mod tests {
         let events: Vec<_> = registry.stream(resolved.model, ctx, options).collect().await;
         assert!(matches!(events.last(), Some(StreamEvent::Done(_))));
     }
+
+    #[tokio::test]
+    async fn martllm_lists_its_models_and_sends_the_effort() {
+        use wiremock::matchers::{body_partial_json, header, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        // One row of https://api.martllm.com/v1/models as it answered on 2026-12-27.
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"object": "list", "data": [{
+                "id": "moonshotai/kimi-k3.1-pro", "object": "model", "display_name": "Kimi K3.1 Pro",
+                "context_length": 1048576, "max_output_tokens": 524288,
+                "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                "pricing": {"prompt": "0.00000002675", "completion": "0.000000127063"},
+                "top_provider": {"context_length": 1048576, "max_completion_tokens": 524288},
+                "supported_parameters": ["include_reasoning", "max_tokens", "reasoning", "reasoning_effort", "tool_choice", "tools"]
+            }]})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let sse = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(header("authorization", "Bearer test-key"))
+            .and(body_partial_json(serde_json::json!({"model": "moonshotai/kimi-k3.1-pro", "reasoning_effort": "high"})))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream"))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let mut catalog = Catalog::default();
+        let mut p = Catalog::builtin().unwrap().providers["martllm"].clone();
+        p.base_url = format!("{}/v1", server.uri());
+        p.auth = crate::AuthConfig::ApiKey { env: vec![], value: Some("test-key".into()) };
+        catalog.providers.insert("martllm".into(), p);
+        let dir = tempfile::tempdir().unwrap();
+        let registry = ModelRegistry::new(catalog, RegistryOptions { models_dir: Some(dir.path().to_path_buf()), ..Default::default() });
+        registry.refresh_list("martllm", None).await.unwrap();
+
+        let resolved = registry.resolve("martllm/moonshotai/kimi-k3.1-pro").unwrap();
+        assert!(!resolved.ad_hoc);
+        assert_eq!((resolved.model.context_window, resolved.model.max_output_tokens), (1_048_576, Some(524_288)));
+        let ctx = Context {
+            system: String::new(),
+            messages: vec![Message::User(UserMessage::text("hi").into())],
+            tools: vec![],
+        };
+        let options = RequestOptions { thinking: crate::ThinkingLevel::High, ..Default::default() };
+        let events: Vec<_> = registry.stream(resolved.model, ctx, options).collect().await;
+        assert!(matches!(events.last(), Some(StreamEvent::Done(_))));
+    }
 }

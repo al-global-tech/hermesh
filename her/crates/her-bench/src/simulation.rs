@@ -249,6 +249,7 @@ impl Env {
             "ZHIPUAI_API_KEY",
             "OPENROUTER_API_KEY",
             "TRUSTEDROUTER_API_KEY",
+            "MARTLLM_API_KEY",
         ] {
             c.env_remove(key);
         }

@@ -99,6 +99,7 @@ impl TestEnv {
             .env_remove("ZHIPUAI_API_KEY")
             .env_remove("OPENROUTER_API_KEY")
             .env_remove("TRUSTEDROUTER_API_KEY")
+            .env_remove("MARTLLM_API_KEY")
             .env_remove("TAVILY_API_KEY")
             .env_remove("BRAVE_SEARCH_API_KEY")
             .env_remove("BOCHA_API_KEY")

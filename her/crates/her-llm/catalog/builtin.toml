@@ -138,6 +138,20 @@ compat = { thinking_format = "openai" }
 [[providers.trustedrouter.models]]
 id = "anthropic/claude-sonnet-5.5"
 
+# MartLLM (https://martllm.com/docs/api), one key for open-weight chat models from many makers.
+# Its /v1/models answers in OpenRouter's shape (context_length, top_provider, pricing,
+# supported_parameters) and it takes the top-level `reasoning_effort`.
+# Keys: https://martllm.com/signup?ref=agent:hermesh&next=/dashboard/keys
+[providers.martllm]
+name = "MartLLM"
+api = "openai-chat"
+base_url = "https://api.martllm.com/v1"
+api_key_env = "MARTLLM_API_KEY"
+compat = { thinking_format = "openai" }
+
+[[providers.martllm.models]]
+id = "moonshotai/kimi-k3.1-pro"
+
 [providers.ollama]
 name = "Ollama (local)"
 api = "openai-chat"
